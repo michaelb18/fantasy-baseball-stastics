@@ -2,6 +2,8 @@ import pandas as pd
 from scipy import stats
 from sklearn.cluster import KMeans
 import numpy as np
+from sklearn.metrics import silhouette_score
+import string
 
 def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save_name = 'position_tier_list', budget_factor = 1.0, svhld = False, biggest_price = 45):
     pitchers = pd.read_csv(path)
@@ -23,11 +25,12 @@ def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save
     pitchers['total_z_score'] = pitchers[[col+'_zscore' for col in columns]].sum(axis = 1)
 
     pitchers = pitchers.sort_values(by = ["total_z_score"], ascending = False)
-
-    kmeans = KMeans(n_clusters=6, random_state=42, n_init=10)
+    
+    silhouette_scores = []
+    kmeans = KMeans(n_clusters=6, random_state=42)
     pitchers["raw_cluster"] = kmeans.fit_predict(pitchers[['total_z_score']])
 
-    cluster_means = pitchers.groupby("raw_cluster")["total_z_score"].mean().sort_values(ascending = True)
+    cluster_means = pitchers.groupby("raw_cluster")["total_z_score"].mean().sort_values(ascending = False)
 
     tier_mapping = {
         old_cluster: new_tier for new_tier, old_cluster in enumerate(cluster_means.index)
@@ -47,11 +50,16 @@ def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save
 
     pitchers['price'] = biggest_price * np.exp(-12.0 * np.linspace(1, 0, len(pitchers)))
 
-    tiers_list = [pitchers[pitchers["tier"] == t].sort_values(by = ["total_z_score"], ascending = False).reset_index() for t in [5, 4, 3, 2, 1, 0]]
+    tiers_list = [pitchers[pitchers["tier"] == t].sort_values(by = ["total_z_score"], ascending = False).reset_index() for t in np.unique(pitchers["tier"])]
 
+    tiers = list(string.ascii_uppercase)
+    tiers.insert(0, tiers.pop(tiers.index('S')))
+    tiers.pop(tiers.index('E'))
 
-    for tier, df in zip(['S', 'A', 'B', 'C', 'D', 'F'], tiers_list):
-        print(tier, f'Price: {df["price"].mean()}', df)
+    print(tiers)
+
+    for tier, df in zip(tiers, tiers_list):
+        #print(tier, f'Price: {df["price"].mean()}', df)
         df.to_csv(f'{save_name}_{tier}_tier.csv')
 
 get_tier_list('hitters.csv', ['OBP', 'RBI', 'R', 'HR', 'SB'], [False, False, False, False, False], num_per_team = 150, num_teams = 14, budget_factor = 15/24)

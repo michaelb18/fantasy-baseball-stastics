@@ -9,10 +9,10 @@ def print_stats(path, cats):
         for cat in cats:
             if cat == 'ERA' or cat == 'WHIP':
                 df[cat] *= -1
-            if cat != 'OBP':
-                print(cat, ':', 2 * (df[cat].mean() - df[cat].std()) , '->', 2 * (df[cat].mean() + df[cat].std()))
-            else:
-                print(cat, ':', df[cat].mean() - df[cat].std() , '->', df[cat].mean() + df[cat].std())
+            #if cat != 'OBP':
+            #print(cat, ':', 2 * (df[cat].mean() - df[cat].std()) , '->', 2 * (df[cat].mean() + df[cat].std()))
+            #else:
+            print(cat, ':', df[cat].mean() - df[cat].std() , '->', df[cat].mean() + df[cat].std())
 
 
 print_stats("position_tier_list", ['OBP', 'HR', 'R', 'RBI', 'SB'])
