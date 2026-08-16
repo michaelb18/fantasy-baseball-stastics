@@ -1,0 +1,4 @@
+the problem I have with this is that I am evaluating the 2026 errors while fitting with 2026 data. In reality, I'd be using the 2026 projections with coefficients fit using an earlier year's data.
+Instead what I did is I used the 2026 data and then fit using 2026 prices, and then evaluated more 2026 prices. In the best version of this analysis, I'd create features using 2026 data, train coefficients on 2026 data, then evaluate using a 2027 hold out set.
+
+However, I can no longer access all of the 2025 projections, so I have no data to conduct this analysis.

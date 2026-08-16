@@ -4,6 +4,78 @@ from sklearn.cluster import KMeans
 import numpy as np
 from sklearn.metrics import silhouette_score
 import string
+from parse_teams import *
+from scipy.optimize import minimize
+from sklearn.metrics import mean_absolute_percentage_error, mean_absolute_error
+from sklearn.model_selection import train_test_split
+from copy import deepcopy
+
+pd.set_option('display.max_rows', None)
+pd.set_option('display.max_columns', None)
+pd.set_option('display.width', None)
+pd.set_option('display.max_colwidth', None)
+np.set_printoptions(suppress=True, precision=2)
+
+#def fit_prices(df, biggest_price, total_dollars):
+#    df_truth = get_prices()
+#    df_truth = df_truth[df_truth['contract'] == 'FA']
+#    df_truth = df_truth[df_truth['price'] > 0]
+#
+#    df['true_price'] = df['Player'].map(df_truth.set_index('player')['price'])
+#
+#    test_df = df.dropna(subset = ['true_price'])
+#
+#    all_z_score = df['total_z_score'].sum()
+#
+#    x = test_df['total_z_score']/all_z_score * total_dollars
+#
+#    coeffs = np.polyfit(test_df['total_z_score']/all_z_score * total_dollars, test_df['true_price'], deg=2)
+#    
+#    test_df['price'] = np.polyval(coeffs, x)
+#    print(test_df[['Player', 'price', 'true_price']])
+#    print('Mean Error: ', np.mean(np.abs(test_df['price'] - test_df['true_price'])))
+#    print('Mape: ', mean_absolute_percentage_error(test_df['true_price'], test_df['price']))
+
+def fit_prices(df, biggest_price, total_dollars, test_size=0.2, random_state=42):
+    # 1. Fetch and clean ground truth data
+    df_truth = get_prices()
+    df_truth = df_truth[df_truth['contract'] == 'FA']
+    df_truth = df_truth[df_truth['price'] > 0]
+
+    orig_df = deepcopy(df)
+
+    df['true_price'] = df['Player'].map(df_truth.set_index('player')['price'])
+    
+    valid_df = df.dropna(subset=['true_price']).copy()
+
+    all_z_score = df['total_z_score'].sum()
+    valid_df['x'] = (valid_df['total_z_score'] / all_z_score) * total_dollars
+
+    train_df, test_df = train_test_split(
+        valid_df, 
+        test_size=test_size, 
+        random_state=random_state
+    )
+
+    coeffs = np.polyfit(train_df['x'], train_df['true_price'], deg=2)
+
+    test_df['price'] = np.polyval(coeffs, test_df['x'])
+    
+    test_df['price'] = test_df['price'].clip(lower=0)
+
+    test_mae = mean_absolute_error(test_df['true_price'], test_df['price'])
+    test_mape = mean_absolute_percentage_error(test_df['true_price'], test_df['price']) * 100
+
+    print("=== Test Set Predictions ===")
+    print(test_df[['Player', 'price', 'true_price']])
+    print(f"\nTest MAE:  ${test_mae:.2f}")
+    print(f"Test MAPE: {test_mape:.2f}%")
+
+    all_z_score = orig_df['total_z_score'].sum()
+    x = (orig_df['total_z_score'] / all_z_score) * total_dollars
+    orig_df['price'] = np.polyval(coeffs, x)
+
+    return orig_df
 
 def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save_name = 'position_tier_list', budget_factor = 1.0, svhld = False, biggest_price = 45):
     pitchers = pd.read_csv(path)
@@ -44,11 +116,7 @@ def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save
     total_dollars = num_teams * 260 * budget_factor
     pitchers['total_z_score'] = pitchers['total_z_score'].clip(lower = 0)
 
-    all_z_score = pitchers['total_z_score'].sum()
-
-    pitchers['price'] = pitchers['total_z_score']/all_z_score * total_dollars
-
-    pitchers['price'] = biggest_price * np.exp(-12.0 * np.linspace(1, 0, len(pitchers)))
+    pitchers = fit_prices(pitchers, biggest_price, total_dollars)
 
     tiers_list = [pitchers[pitchers["tier"] == t].sort_values(by = ["total_z_score"], ascending = False).reset_index() for t in np.unique(pitchers["tier"])]
 
