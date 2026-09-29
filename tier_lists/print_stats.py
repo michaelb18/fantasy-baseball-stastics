@@ -15,8 +15,8 @@ def print_stats(path, cats):
             print(cat, ':', df[cat].mean() - df[cat].std() , '->', df[cat].mean() + df[cat].std())
 
 
-print_stats("position_tier_list", ['OBP', 'HR', 'R', 'RBI', 'SB'])
+print_stats("position_tier_list", ['OBP', 'HR', 'R', 'RBI', 'SB', 'price'])
 print('-' * 50)
-print_stats("pitchers_tier_list", ['K', 'W', 'ERA', 'WHIP'])
+print_stats("pitchers_tier_list", ['K', 'W', 'ERA', 'WHIP', 'price'])
 print('-' * 50)
-print_stats("relievers_tier_list", ['K', 'W', 'ERA', 'WHIP', 'SVHLD'])
+print_stats("relievers_tier_list", ['K', 'W', 'ERA', 'WHIP', 'SVHLD', 'price'])

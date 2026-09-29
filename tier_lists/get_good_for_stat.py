@@ -1,3 +1,6 @@
+import sys
+import unicodedata
+
 import pandas as pd
 from scipy import stats
 from sklearn.cluster import KMeans
@@ -9,6 +12,18 @@ from scipy.optimize import minimize
 from sklearn.metrics import mean_absolute_percentage_error, mean_absolute_error
 from sklearn.model_selection import train_test_split
 from copy import deepcopy
+
+sys.path.append('../anomaly_identification')
+from kmeans_bins import kmeans_categorize
+
+SEASON = 2026
+MIN_PA = 100
+STATUS_COLUMN = 'performance_status'
+STATUS_LABELS = ['big underperformer', 'underperformer', 'average', 'overperformer', 'big overperformer']
+NAME_SUFFIXES = {'jr', 'sr', 'ii', 'iii', 'iv', 'v'}
+STATCAST_DIFFS = {'batter': 'est_woba_minus_woba_diff', 'pitcher': 'era_minus_xera_diff'}
+
+xstats_cache = {}
 
 pd.set_option('display.max_rows', None)
 pd.set_option('display.max_columns', None)
@@ -77,7 +92,59 @@ def fit_prices(df, biggest_price, total_dollars, test_size=0.2, random_state=42)
 
     return orig_df
 
-def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save_name = 'position_tier_list', budget_factor = 1.0, svhld = False, biggest_price = 45):
+def strip_accents(name):
+    return ''.join(char for char in unicodedata.normalize('NFKD', str(name)) if not unicodedata.combining(char))
+
+def match_key(name):
+    tokens = strip_accents(name).lower().replace('.', '').split()
+
+    return ' '.join(token for token in tokens if token not in NAME_SUFFIXES)
+
+def statcast_name(name):
+    last, first = [part.strip() for part in name.split(',', 1)]
+
+    return f'{first} {last}'
+
+def get_statcast_diffs(group, season = SEASON):
+    if (group, season) not in xstats_cache:
+        from pybaseball import statcast_batter_expected_stats, statcast_pitcher_expected_stats
+
+        fetch = {'batter': statcast_batter_expected_stats, 'pitcher': statcast_pitcher_expected_stats}[group]
+
+        xstats = fetch(season, group)
+        xstats = xstats.rename(columns = {STATCAST_DIFFS[group]: 'statcast_diff'})
+
+        if group == 'pitcher':
+            xstats['statcast_diff'] *= -1
+
+        xstats['match_key'] = xstats['last_name, first_name'].map(statcast_name).map(match_key)
+
+        xstats_cache[(group, season)] = xstats
+
+    return xstats_cache[(group, season)]
+
+def get_performance_status(players, group, season = SEASON):
+    xstats = get_statcast_diffs(group, season).dropna(subset = ['statcast_diff'])
+
+    fit = kmeans_categorize(xstats[xstats['pa'] > MIN_PA], 'statcast_diff', n = len(STATUS_LABELS), new_column = 'k')
+
+    centroids = fit.groupby('k')['statcast_diff'].mean()
+    cutoffs = (centroids + centroids.shift(-1)) / 2
+
+    xstats = xstats.sort_values('pa', ascending = False).drop_duplicates('match_key')
+
+    statuses = pd.Series(
+        np.select(
+            [xstats['statcast_diff'] <= cutoff for cutoff in cutoffs[:-1]],
+            STATUS_LABELS[:-1],
+            STATUS_LABELS[-1]
+        ),
+        index = xstats['match_key']
+    )
+
+    return players.assign(**{STATUS_COLUMN: players['Player'].map(match_key).map(statuses)})
+
+def get_tier_list(path, columns, reverse, statcast_group, num_per_team = 7, num_teams = 16, save_name = 'position_tier_list', budget_factor = 1.0, svhld = False, biggest_price = 45):
     pitchers = pd.read_csv(path)
 
     for i, col in enumerate(columns):
@@ -118,18 +185,24 @@ def get_tier_list(path, columns, reverse, num_per_team = 7, num_teams = 16, save
 
     pitchers = fit_prices(pitchers, biggest_price, total_dollars)
 
+    try:
+        pitchers = get_performance_status(pitchers, statcast_group)
+    except Exception as e:
+        print(f'Could not add {STATUS_COLUMN}: {e}')
+
     tiers_list = [pitchers[pitchers["tier"] == t].sort_values(by = ["total_z_score"], ascending = False).reset_index() for t in np.unique(pitchers["tier"])]
 
-    tiers = list(string.ascii_uppercase)
-    tiers.insert(0, tiers.pop(tiers.index('S')))
-    tiers.pop(tiers.index('E'))
+    #tiers = list(string.ascii_uppercase)
+    #tiers.insert(0, tiers.pop(tiers.index('S')))
+    #tiers.pop(tiers.index('E'))
 
+    tiers = ['S', 'A', 'B', 'C', 'D', 'F']
     print(tiers)
 
     for tier, df in zip(tiers, tiers_list):
         #print(tier, f'Price: {df["price"].mean()}', df)
         df.to_csv(f'{save_name}_{tier}_tier.csv')
 
-get_tier_list('hitters.csv', ['OBP', 'RBI', 'R', 'HR', 'SB'], [False, False, False, False, False], num_per_team = 150, num_teams = 14, budget_factor = 15/24)
-get_tier_list('pitchers.csv', ['ERA', 'WHIP', 'W', 'K'], [True, True, False, False], num_per_team = 70, save_name = 'pitchers_tier_list', num_teams = 14, budget_factor = 7/24)
-get_tier_list('relievers.csv', ['ERA', 'WHIP', 'W', 'K', 'SVHLD'], [True, True, False, False, False], num_per_team = 70, save_name = 'relievers_tier_list', num_teams = 14, budget_factor = 2/24, svhld = True, biggest_price = 15)
+get_tier_list('hitters.csv', ['OBP', 'RBI', 'R', 'HR', 'SB'], [False, False, False, False, False], 'batter', num_per_team = 48, num_teams = 14, budget_factor = 15/24)
+get_tier_list('pitchers.csv', ['ERA', 'WHIP', 'W', 'K'], [True, True, False, False], 'pitcher', num_per_team = 30, save_name = 'pitchers_tier_list', num_teams = 14, budget_factor = 7/24)
+get_tier_list('relievers.csv', ['ERA', 'WHIP', 'W', 'K', 'SVHLD'], [True, True, False, False, False], 'pitcher', num_per_team = 70, save_name = 'relievers_tier_list', num_teams = 14, budget_factor = 2/24, svhld = True, biggest_price = 15)
