@@ -2,8 +2,8 @@ import pandas as pd
 
 POSITIONS = {"C", "1B", "2B", "3B", "SS", "OF", "CI", "U", "SP", "RP", "P", "DH"}
 
-SALARY_COL = "c7"
-CONTRACT_COL = "c8"
+SALARY_COL = "c6"
+CONTRACT_COL = "c7"
 PLAYER_COL = "c1"
 
 def get_prices(path = './teams.csv'):

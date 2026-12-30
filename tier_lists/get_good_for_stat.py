@@ -6,8 +6,8 @@ from scipy import stats
 from sklearn.cluster import KMeans
 import numpy as np
 from sklearn.metrics import silhouette_score
+from parse_teams import get_prices
 import string
-from parse_teams import *
 from scipy.optimize import minimize
 from sklearn.metrics import mean_absolute_percentage_error, mean_absolute_error
 from sklearn.model_selection import train_test_split
@@ -54,7 +54,7 @@ np.set_printoptions(suppress=True, precision=2)
 def fit_prices(df, biggest_price, total_dollars, test_size=0.2, random_state=42):
     # 1. Fetch and clean ground truth data
     df_truth = get_prices()
-    df_truth = df_truth[df_truth['contract'] == 'FA']
+    #df_truth = df_truth[df_truth['contract'] == 'FA']
     df_truth = df_truth[df_truth['price'] > 0]
 
     orig_df = deepcopy(df)
@@ -65,6 +65,7 @@ def fit_prices(df, biggest_price, total_dollars, test_size=0.2, random_state=42)
 
     all_z_score = df['total_z_score'].sum()
     valid_df['x'] = (valid_df['total_z_score'] / all_z_score) * total_dollars
+
 
     train_df, test_df = train_test_split(
         valid_df, 
@@ -204,5 +205,5 @@ def get_tier_list(path, columns, reverse, statcast_group, num_per_team = 7, num_
         df.to_csv(f'{save_name}_{tier}_tier.csv')
 
 get_tier_list('hitters.csv', ['OBP', 'RBI', 'R', 'HR', 'SB'], [False, False, False, False, False], 'batter', num_per_team = 48, num_teams = 14, budget_factor = 15/24)
-get_tier_list('pitchers.csv', ['ERA', 'WHIP', 'W', 'K'], [True, True, False, False], 'pitcher', num_per_team = 30, save_name = 'pitchers_tier_list', num_teams = 14, budget_factor = 7/24)
+get_tier_list('starters.csv', ['ERA', 'WHIP', 'W', 'K'], [True, True, False, False], 'pitcher', num_per_team = 30, save_name = 'pitchers_tier_list', num_teams = 14, budget_factor = 7/24)
 get_tier_list('relievers.csv', ['ERA', 'WHIP', 'W', 'K', 'SVHLD'], [True, True, False, False, False], 'pitcher', num_per_team = 70, save_name = 'relievers_tier_list', num_teams = 14, budget_factor = 2/24, svhld = True, biggest_price = 15)
